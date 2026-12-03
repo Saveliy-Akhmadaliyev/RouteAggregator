@@ -1,0 +1,57 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Android Studio / IntelliJ IDEA
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/shelf/
+.idea/deploymentTargetDropDown.xml
+*.iml
+*.ipr
+*.iws
+
+# Kotlin
+.kotlin/
+
+# Local configuration (SDK path, machine-specific settings)
+local.properties
+gradle-local.properties
+
+# Native build
+.externalNativeBuild/
+.cxx/
+
+# Build outputs
+captures/
+output.json
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Signing / secrets
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+.env
+.env.*
+secrets.properties
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temp files
+*.log
+*.hprof
