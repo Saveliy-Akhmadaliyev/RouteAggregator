@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.RouteAggregator" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.RouteAggregator.Starting" parent="Theme.SplashScreen">
+        <!-- Цвет фона стартового экрана -->
+        <item name="windowSplashScreenBackground">#FFFFFF</item>
+        <!-- Иконка по центру (обычно берётся твоя иконка приложения) -->
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_bus</item>
+        <!-- Тема, на которую приложение переключится после загрузки -->
+        <item name="postSplashScreenTheme">@style/Theme.RouteAggregator</item>
+    </style>
+</resources>
