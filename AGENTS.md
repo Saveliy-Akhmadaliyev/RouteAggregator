@@ -15,45 +15,62 @@ Android-приложение на Kotlin: агрегатор маршрутов 
 
 ```text
 com.example.routeaggregator
-├── MainActivity.kt          # точка входа, Compose-экран
+├── MainActivity.kt          # точка входа, state-based навигация между экранами
 ├── data/
-│   ├── local/               # файловое хранилище
+│   ├── local/               # файловое хранилище (RouteStorage)
 │   ├── remote/<provider>/   # HTTP-клиенты и парсеры источников
-│   └── sync/                # оркестрация загрузки
+│   └── sync/                # оркестрация: RouteSyncService + RouteRepository
 ├── domain/
 │   ├── model/               # иммутабельные модели
 │   ├── mapping/             # преобразование BusTrip -> RouteItem
 │   ├── serialization/       # ручной JSON для RouteItem
 │   └── transfer/            # расписание и расчёт пересадок
-├── ui/theme/                # Compose-тема
-└── util/                    # общие расширения
+├── ui/
+│   ├── edit/                # экран создания/редактирования маршрута (+ colorpicker/)
+│   ├── screens/             # экраны списка маршрутов и выбора даты
+│   └── theme/               # Compose-тема
+└── util/                    # общие расширения (даты/время)
 ```
 
 Правила:
 
 1. **Один основной класс/функция на файл**, имя файла — `PascalCase` и совпадает с именем класса (например, `RouteStorage.kt`).
 2. Новый источник данных оформляется как пакет `data/remote/<provider>/` с двумя файлами: `*Client.kt` (сеть) и `*Parser.kt` (разбор).
-3. Бизнес-логика не должна находиться в `MainActivity` или в UI-слое. Для оркестрации используйте `data/sync/`.
+3. Бизнес-логика не должна находиться в `MainActivity` или в UI-слое. Для оркестрации используйте `data/sync/` (`RouteRepository`, `RouteSyncService`).
 4. Доменные модели — только `val`, без изменяемого состояния. Обновление — через `copy()`.
 5. Доменный слой не должен импортировать Android-классы, кроме уже существующего `android.graphics.Color` в `RouteItem`. Новые Android-зависимости в `domain` не добавлять.
 6. Идентификаторы — на английском, комментарии и пользовательские строки — на русском.
 7. Не использовать `!!` при разборе внешних данных. Ошибки парсинга должны возвращать `null`/пустой список, а не ронять приложение.
+8. Навигация — state-based (без navigation-compose): флаги через `rememberSaveable` в `MainActivity`. Новых зависимостей без необходимости не добавлять.
 
 ## Ключевой поток данных
 
 ```text
-MainActivity
-  -> RouteSyncService.sync(date)
-       -> SvrpkClient.fetchAllTrains(date)      // Финисты + электрички
-       -> ETrafficClient.fetchScheduleHtml(...) // автобусы
-       -> ETrafficParser.parseDirectTrips(html)
-       -> BusTrip.toRouteItem(destination, date) // расчёт пересадки
-       -> RouteStorage.addAll(...) + saveToFile()
+MainActivity (RouteAggregatorApp)
+  -> RouteRepository.load()                        // чтение сохранённых с диска при старте
+  -> RouteRepository.sync(date)                    // по выбору даты на экране DateSelectionScreen
+       -> RouteSyncService.sync(date, storage)
+            -> SvrpkClient.fetchAllTrains(date)     // Финисты + электрички
+            -> ETrafficClient.fetchScheduleHtml(...) // автобусы
+            -> ETrafficParser.parseDirectTrips(html)
+            -> BusTrip.toRouteItem(destination, date) // детерминированный uid + расчёт пересадки
+            -> merge по uid (сохраняет isSelected/color/priority)
+            -> RouteStorage.saveToFile()
+  -> RouteRepository.save(item) / remove(uid)      // правки из экрана RouteEditScreen
 ```
 
+- `RouteItem.uid` — **детерминированный**: `"<RouteParams.name>|<routeName>|<departureDateTime>"`, вычисляется в `BusTripMapper.toRouteItem` при синхронизации. При редактировании uid **не меняется** (`copy()` без передачи uid), поэтому повторная синхронизация той же даты не плодит дубли.
+- При повторной синхронизации сохраняются пользовательские пометки `isSelected` / `color` / `priority`; `routeName` и `departureDateTime` обновляются из источника.
 - `TransferPlanner` закладывает **+10 минут** на переход с поезда и **−20 минут** для проходящего автобуса.
 - Часовой пояс расчётов — `UTC` (так было в исходной логике), для API Свердловской области используется `Asia/Yekaterinburg`.
 - `RouteStorage` лениво удаляет рейсы, отправление которых прошло более 15 минут назад, кроме `isSelected == true`.
+
+## Экраны
+
+- `ui/screens/DateSelectionScreen` — выбор даты поездки (календарь), запускает синхронизацию.
+- `ui/screens/RouteListScreen` — список маршрутов с состояниями загрузки / ошибки (retry) / пусто.
+- `ui/screens/RouteListItem` — карточка маршрута: время, места, пересадка, приоритет, цветовая полоска; сереет, если отправление прошло; подсвечивается тёмно-жёлтым, если `isSelected`.
+- `ui/edit/RouteEditScreen` — создание/редактирование маршрута (`RouteCard`, `RouteNameField`, `DepartureDateField`, `SelectedToggle`, `ColorSelector`, `PrioritySelector`, `colorpicker/ColorPicker`).
 
 ## Сборка и проверки
 
@@ -77,8 +94,13 @@ MainActivity
 
 ## Ограничения и следующие шаги
 
-- В `MainActivity` пока нет выбора даты: синхронизация выполняется на текущую дату.
-- Нет ViewModel/Repository-слоя и нормального экрана списка маршрутов.
-- `RouteSyncService` при каждом запуске создаёт новое хранилище и перезаписывает файл; при необходимости добавьте дедупликацию по содержимому маршрута.
+- ViewModel-слоя нет: состояние живёт в composable и перечитывается из файла. При необходимости добавить `lifecycle-viewmodel-compose` + Repository-паттерн уже частично есть (`RouteRepository`).
+- Правки `routeName` и `departureDateTime` при повторной синхронизации перетираются источником (сохраняются только `isSelected`/`color`/`priority`). При необходимости добавить `routeName` в список сохраняемых полей merge.
 - `ScheduleStorage` и `ETrafficClient.fetchActualRacesHtml` сейчас не используются в основном потоке, но сохранены как рабочие альтернативы.
 - Не коммитить: `local.properties`, `build/`, `.gradle/`, `.kotlin/`, `.idea/workspace.xml`, ключи и keystore-файлы.
+
+## Идеи для развития (не реализовано)
+
+- Каждому виду транспорта свой цвет (автобус / электричка / финист).
+- Сортировка маршрутов по времени в дороге.
+- Фильтры по времени отправления из Екатеринбурга и по времени прибытия в Кировград.

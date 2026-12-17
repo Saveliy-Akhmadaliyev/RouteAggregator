@@ -4,36 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.lifecycleScope
-import com.example.routeaggregator.data.sync.RouteSyncService
+import com.example.routeaggregator.data.sync.RouteRepository
+import com.example.routeaggregator.domain.model.RouteItem
+import com.example.routeaggregator.ui.edit.RouteEditScreen
+import com.example.routeaggregator.ui.screens.DateSelectionScreen
+import com.example.routeaggregator.ui.screens.RouteListScreen
 import com.example.routeaggregator.ui.theme.RouteAggregatorTheme
-import kotlinx.coroutines.Dispatchers
+import com.example.routeaggregator.util.toLocalDateTime
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
-import kotlin.time.ExperimentalTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,62 +37,92 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RouteAggregatorTheme {
-                RouteAggregatorScreen()
+                RouteAggregatorApp()
             }
         }
     }
 }
 
-@OptIn(ExperimentalTime::class)
 @Composable
-private fun RouteAggregatorScreen() {
+private fun RouteAggregatorApp() {
     val context = LocalContext.current
-    var status by remember { mutableStateOf("Загрузка расписания…") }
+    val repository = remember { RouteRepository(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+
+    var routes by remember { mutableStateOf<List<RouteItem>>(emptyList()) }
+    var isLoaded by remember { mutableStateOf(false) }
+    var isSyncing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selectedDateMillis by rememberSaveable {
+        mutableStateOf(Clock.System.now().toEpochMilliseconds())
+    }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var editingUid by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        val today = Clock.System.now()
-            .toLocalDateTime(TimeZone.currentSystemDefault())
-            .date
-
-        status = runCatching {
-            RouteSyncService(context.applicationContext).sync(today)
-        }.fold(
-            onSuccess = { routes -> "Загружено маршрутов: ${routes.size}" },
-            onFailure = { error -> "Не удалось загрузить маршруты: ${error.message}" }
-        )
+        routes = repository.load()
+        isLoaded = true
     }
 
-    RouteAggregatorContent(status = status)
-}
-
-@Composable
-private fun RouteAggregatorContent(status: String) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Route Aggregator",
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = status,
-                style = MaterialTheme.typography.bodyLarge
-            )
+    suspend fun syncDate(millis: Long) {
+        isSyncing = true
+        error = null
+        try {
+            routes = repository.sync(millis.toLocalDateTime().date)
+        } catch (e: Exception) {
+            error = e.message ?: "Не удалось загрузить маршруты"
         }
+        isSyncing = false
     }
-}
 
-@Preview(showBackground = true)
-@Composable
-private fun RouteAggregatorContentPreview() {
-    RouteAggregatorTheme {
-        RouteAggregatorContent(status = "Загружено маршрутов: 12")
+    val editingItem = routes.firstOrNull { it.uid == editingUid }
+
+    when {
+        editingUid != null && editingItem != null -> RouteEditScreen(
+            item = editingItem,
+            onSave = { updated ->
+                scope.launch {
+                    routes = repository.save(updated)
+                    editingUid = null
+                }
+            },
+            onDelete = {
+                scope.launch {
+                    routes = repository.remove(editingItem.uid)
+                    editingUid = null
+                }
+            },
+            onBack = { editingUid = null }
+        )
+
+        // После поворота routes ещё грузятся — ждём, не сбрасываем editingUid.
+        editingUid != null && !isLoaded -> Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+
+        editingUid != null -> LaunchedEffect(editingUid) { editingUid = null }
+
+        showDatePicker -> DateSelectionScreen(
+            initialSelectedDateMillis = selectedDateMillis,
+            onConfirm = { millis ->
+                selectedDateMillis = millis
+                showDatePicker = false
+                scope.launch { syncDate(millis) }
+            },
+            onCancel = { showDatePicker = false }
+        )
+
+        else -> RouteListScreen(
+            routes = routes,
+            isLoading = isSyncing,
+            error = error,
+            selectedDateMillis = selectedDateMillis,
+            onSelectDate = { showDatePicker = true },
+            onItemClick = { editingUid = it.uid },
+            onRetry = { scope.launch { syncDate(selectedDateMillis) } }
+        )
     }
 }

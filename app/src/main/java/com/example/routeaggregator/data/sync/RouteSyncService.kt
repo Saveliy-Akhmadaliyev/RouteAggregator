@@ -19,9 +19,7 @@ import kotlinx.datetime.LocalDate
  */
 class RouteSyncService(private val context: Context) {
 
-    suspend fun sync(targetDate: LocalDate): List<RouteItem> = withContext(Dispatchers.IO) {
-        val storage = RouteStorage(context)
-
+    suspend fun sync(targetDate: LocalDate, storage: RouteStorage): List<RouteItem> = withContext(Dispatchers.IO) {
         val trainRoutes = loadTrainRoutes(targetDate)
         val kirovgradRoutes = loadBusRoutes(
             targetDate = targetDate,
@@ -34,11 +32,22 @@ class RouteSyncService(private val context: Context) {
             destination = RouteParams.NEVIANSK_B
         )
 
-        storage.addAll(kirovgradRoutes)
-        storage.addAll(trainRoutes)
-        storage.addAll(nevianskRoutes)
-        storage.saveToFile()
+        // При повторной загрузке сохраняем пользовательские пометки
+        // (историю, цвет, приоритет) для уже существующих маршрутов.
+        val existingItems = storage.items
+        (kirovgradRoutes + trainRoutes + nevianskRoutes).forEach { fresh ->
+            val existing = existingItems.firstOrNull { it.uid == fresh.uid }
+            storage.add(
+                if (existing == null) fresh
+                else fresh.copy(
+                    isSelected = existing.isSelected,
+                    color = existing.color,
+                    priority = existing.priority
+                )
+            )
+        }
 
+        storage.saveToFile()
         storage.items
     }
 

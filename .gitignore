@@ -13,3 +13,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Учебные материалы (не относятся к исходному коду приложения)
+/homework

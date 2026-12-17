@@ -12,8 +12,13 @@ import kotlinx.datetime.plus
 
 /**
  * Преобразует сырой рейс в доменный [RouteItem] с расчётом пересадки.
+ *
+ * [RouteItem.uid] формируется детерминированно по содержимому рейса, чтобы при
+ * повторной синхронизации той же даты не создавались дубли, а существующий
+ * маршрут (с пользовательскими пометками) обновлялся по тому же ключу.
  */
 fun BusTrip.toRouteItem(cityParams: RouteParams, targetDate: LocalDate): RouteItem {
+    val departureDateTime = targetDate.atTime(departureTime)
     val arrivalDate = if (arrivalTime < departureTime) {
         targetDate.plus(DatePeriod(days = 1))
     } else {
@@ -21,8 +26,9 @@ fun BusTrip.toRouteItem(cityParams: RouteParams, targetDate: LocalDate): RouteIt
     }
 
     return RouteItem(
+        uid = "${cityParams.name}|$routeName|$departureDateTime",
         routeName = routeName,
-        departureDateTime = targetDate.atTime(departureTime),
+        departureDateTime = departureDateTime,
         arrivalDateTime = cityParams.getArrivalTime(arrivalDate.atTime(arrivalTime)),
         totalSeats = totalSeats,
         freeSeats = freeSeats,
