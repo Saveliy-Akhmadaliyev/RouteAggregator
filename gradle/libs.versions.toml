@@ -16,6 +16,7 @@ jsoup = "1.18.1"
 splashscreen = "1.0.1"
 slf4j = "2.0.13"
 datastoreCore = "1.3.0"
+navigationCompose = "2.10.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -40,6 +41,7 @@ androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscree
 logback-android = { group = "com.github.tony19", name = "logback-android", version.ref = "logbackAndroid" }
 slf4j-api = { group = "org.slf4j", name = "slf4j-api", version.ref = "slf4j" }
 androidx-datastore-core = { group = "androidx.datastore", name = "datastore-core", version.ref = "datastoreCore" }
+androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

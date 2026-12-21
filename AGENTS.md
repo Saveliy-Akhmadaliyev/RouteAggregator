@@ -15,7 +15,7 @@ Android-приложение на Kotlin: агрегатор маршрутов 
 
 ```text
 com.example.routeaggregator
-├── MainActivity.kt          # точка входа, state-based навигация между экранами
+├── MainActivity.kt          # точка входа: состояние + вызов RouteNavHost
 ├── data/
 │   ├── local/               # файловое хранилище (RouteStorage)
 │   ├── remote/<provider>/   # HTTP-клиенты и парсеры источников
@@ -27,6 +27,7 @@ com.example.routeaggregator
 │   └── transfer/            # расписание и расчёт пересадок
 ├── ui/
 │   ├── edit/                # экран создания/редактирования маршрута (+ colorpicker/)
+│   ├── navigation/          # Navigation-Compose: RouteNavHost + маршруты
 │   ├── screens/             # экраны списка маршрутов и выбора даты
 │   └── theme/               # Compose-тема
 └── util/                    # общие расширения (даты/время)
@@ -41,7 +42,7 @@ com.example.routeaggregator
 5. Доменный слой не должен импортировать Android-классы, кроме уже существующего `android.graphics.Color` в `RouteItem`. Новые Android-зависимости в `domain` не добавлять.
 6. Идентификаторы — на английском, комментарии и пользовательские строки — на русском.
 7. Не использовать `!!` при разборе внешних данных. Ошибки парсинга должны возвращать `null`/пустой список, а не ронять приложение.
-8. Навигация — state-based (без navigation-compose): флаги через `rememberSaveable` в `MainActivity`. Новых зависимостей без необходимости не добавлять.
+8. Навигация — через Navigation-Compose (`NavHost`/`NavController`), без отдельных `Activity`. Маршруты описаны в `ui/navigation/RouteNavHost.kt`. Новых зависимостей без необходимости не добавлять (версии — только через `gradle/libs.versions.toml`).
 
 ## Ключевой поток данных
 
@@ -67,10 +68,12 @@ MainActivity (RouteAggregatorApp)
 
 ## Экраны
 
+Граф навигации (Navigation-Compose, `ui/navigation/RouteNavHost.kt`): `"list"` (стартовый) → `"edit?uid={uid}"` (пустой `uid` = новый маршрут), `"date"` (выбор даты), `"colorPicker"` (выбор цвета, анимация снизу).
+
 - `ui/screens/DateSelectionScreen` — выбор даты поездки (календарь), запускает синхронизацию.
-- `ui/screens/RouteListScreen` — список маршрутов с состояниями загрузки / ошибки (retry) / пусто.
+- `ui/screens/RouteListScreen` — список маршрутов с состояниями загрузки / ошибки (retry) / пусто; FAB «+», свайп-удаление со Snackbar «Отменить».
 - `ui/screens/RouteListItem` — карточка маршрута: время, места, пересадка, приоритет, цветовая полоска; сереет, если отправление прошло; подсвечивается тёмно-жёлтым, если `isSelected`.
-- `ui/edit/RouteEditScreen` — создание/редактирование маршрута (`RouteCard`, `RouteNameField`, `DepartureDateField`, `SelectedToggle`, `ColorSelector`, `PrioritySelector`, `colorpicker/ColorPicker`).
+- `ui/edit/RouteEditScreen` — создание/редактирование маршрута (`RouteCard`, `RouteNameField`, `DepartureDateField`, `SelectedToggle`, `ColorSelector`, `PrioritySelector`, `colorpicker/ColorPicker`); цвет маршрута поднят наверх и живёт в корне.
 
 ## Сборка и проверки
 

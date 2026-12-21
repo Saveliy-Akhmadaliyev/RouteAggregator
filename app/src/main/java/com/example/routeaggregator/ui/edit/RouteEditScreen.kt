@@ -1,6 +1,5 @@
 package com.example.routeaggregator.ui.edit
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.example.routeaggregator.domain.model.FreeSeats
 import com.example.routeaggregator.domain.model.RouteItem
 import com.example.routeaggregator.domain.model.RoutePriority
-import com.example.routeaggregator.ui.edit.colorpicker.ColorPicker
 import com.example.routeaggregator.ui.theme.RouteAggregatorTheme
 import com.example.routeaggregator.util.toEpochMillis
 import com.example.routeaggregator.util.toLocalDateTime
@@ -50,16 +48,14 @@ import kotlinx.datetime.LocalDateTime
 @Composable
 fun RouteEditScreen(
     item: RouteItem?,
+    customColor: Color,
+    onCustomColorChange: (Color) -> Unit,
+    onOpenColorPicker: () -> Unit,
     onSave: (RouteItem) -> Unit,
     onDelete: (() -> Unit)?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val initialColorLong = when {
-        item != null && item.color != AndroidColor.WHITE -> item.color.toLong()
-        else -> PresetColors.first().toArgb().toLong()
-    }
-
     var routeName by rememberSaveable { mutableStateOf(item?.routeName ?: "") }
     var departureMillis by rememberSaveable {
         mutableStateOf(
@@ -69,9 +65,6 @@ fun RouteEditScreen(
     }
     var isSelected by rememberSaveable { mutableStateOf(item?.isSelected ?: false) }
     var priorityName by rememberSaveable { mutableStateOf(item?.priority?.name ?: RoutePriority.USUAL.name) }
-    // Выбранный цвет маршрута (пресет или кастомный), ARGB как Long.
-    var customColor by rememberSaveable { mutableStateOf(initialColorLong) }
-    var showColorPicker by rememberSaveable { mutableStateOf(false) }
 
     val priority = runCatching { RoutePriority.valueOf(priorityName) }
         .getOrDefault(RoutePriority.USUAL)
@@ -89,76 +82,64 @@ fun RouteEditScreen(
             )
         }
     ) { innerPadding ->
-        if (showColorPicker) {
-            // Отдельный «экран» выбора кастомного цвета.
-            ColorPicker(
-                color = Color(customColor),
-                onColorChange = { customColor = it.toArgb().toLong() },
-                onConfirm = { showColorPicker = false },
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .imePadding()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            RouteCard(
+                routeName = routeName.ifBlank { "Маршрут без названия" },
+                departureMillis = departureMillis,
+                isSelected = isSelected
             )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                RouteCard(
-                    routeName = routeName.ifBlank { "Маршрут без названия" },
-                    departureMillis = departureMillis,
-                    isSelected = isSelected
-                )
-                RouteNameField(
-                    value = routeName,
-                    onValueChange = { routeName = it }
-                )
-                DepartureDateField(
-                    departureMillis = departureMillis,
-                    onDateSelected = { departureMillis = it }
-                )
-                SelectedToggle(
-                    isSelected = isSelected,
-                    onCheckedChange = { isSelected = it }
-                )
-                ColorSelector(
-                    selectedColor = Color(customColor),
-                    onColorSelected = { customColor = it.toArgb().toLong() },
-                    onOpenColorPicker = { showColorPicker = true }
-                )
-                PrioritySelector(
-                    selectedPriority = priority,
-                    onPrioritySelected = { priorityName = it.name }
-                )
-                Button(
-                    onClick = {
-                        onSave(
-                            buildRouteItem(
-                                original = item,
-                                routeName = routeName,
-                                departureMillis = departureMillis,
-                                isSelected = isSelected,
-                                priority = priority,
-                                color = Color(customColor)
-                            )
+            RouteNameField(
+                value = routeName,
+                onValueChange = { routeName = it }
+            )
+            DepartureDateField(
+                departureMillis = departureMillis,
+                onDateSelected = { departureMillis = it }
+            )
+            SelectedToggle(
+                isSelected = isSelected,
+                onCheckedChange = { isSelected = it }
+            )
+            ColorSelector(
+                selectedColor = customColor,
+                onColorSelected = onCustomColorChange,
+                onOpenColorPicker = onOpenColorPicker
+            )
+            PrioritySelector(
+                selectedPriority = priority,
+                onPrioritySelected = { priorityName = it.name }
+            )
+            Button(
+                onClick = {
+                    onSave(
+                        buildRouteItem(
+                            original = item,
+                            routeName = routeName,
+                            departureMillis = departureMillis,
+                            isSelected = isSelected,
+                            priority = priority,
+                            color = customColor
                         )
-                    },
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Сохранить")
+            }
+            if (onDelete != null) {
+                OutlinedButton(
+                    onClick = onDelete,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Сохранить")
-                }
-                if (onDelete != null) {
-                    OutlinedButton(
-                        onClick = onDelete,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Удалить")
-                    }
+                    Text("Удалить")
                 }
             }
         }
@@ -218,6 +199,9 @@ private fun RouteEditScreenPreview() {
     RouteAggregatorTheme {
         RouteEditScreen(
             item = sampleRouteItem(),
+            customColor = Color(0xFF2196F3),
+            onCustomColorChange = {},
+            onOpenColorPicker = {},
             onSave = {},
             onDelete = {},
             onBack = {}
@@ -231,6 +215,9 @@ private fun RouteEditScreenNewPreview() {
     RouteAggregatorTheme {
         RouteEditScreen(
             item = null,
+            customColor = PresetColors.first(),
+            onCustomColorChange = {},
+            onOpenColorPicker = {},
             onSave = {},
             onDelete = null,
             onBack = {}
@@ -244,6 +231,9 @@ private fun RouteEditScreenLandscapePreview() {
     RouteAggregatorTheme {
         RouteEditScreen(
             item = sampleRouteItem(),
+            customColor = Color(0xFF2196F3),
+            onCustomColorChange = {},
+            onOpenColorPicker = {},
             onSave = {},
             onDelete = {},
             onBack = {}
