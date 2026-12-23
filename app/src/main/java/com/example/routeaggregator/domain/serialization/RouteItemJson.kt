@@ -4,6 +4,7 @@ import android.graphics.Color
 import com.example.routeaggregator.domain.model.FreeSeats
 import com.example.routeaggregator.domain.model.RouteItem
 import com.example.routeaggregator.domain.model.RoutePriority
+import com.example.routeaggregator.domain.model.TransportType
 import kotlinx.datetime.LocalDateTime
 import org.json.JSONObject
 
@@ -15,6 +16,7 @@ private const val KEY_TOTAL_SEATS = "totalSeats"
 private const val KEY_FREE_SEATS = "freeSeats"
 private const val KEY_PRIORITY = "priority"
 private const val KEY_COLOR = "color"
+private const val KEY_TRANSPORT_TYPE = "transportType"
 private const val KEY_TRANSFER_INFO = "transferInfo"
 private const val KEY_IS_SELECTED = "isSelected"
 
@@ -39,6 +41,10 @@ val RouteItem.json: JSONObject
 
         if (color != Color.WHITE) {
             put(KEY_COLOR, color)
+        }
+
+        if (transportType != TransportType.MANUAL) {
+            put(KEY_TRANSPORT_TYPE, transportType.name)
         }
 
         if (transferInfo != null) {
@@ -75,6 +81,20 @@ fun parseRouteItem(json: JSONObject): RouteItem? {
             Color.WHITE
         }
 
+        // Вид транспорта: если ключа нет (файлы, сохранённые до появления поля),
+        // выводим тип из uid и названия маршрута, иначе — MANUAL.
+        val transportType = if (json.has(KEY_TRANSPORT_TYPE)) {
+            val name = json.optString(KEY_TRANSPORT_TYPE)
+            if (name.isEmpty()) {
+                inferTransportType(uid, routeName)
+            } else {
+                runCatching { TransportType.valueOf(name) }
+                    .getOrDefault(inferTransportType(uid, routeName))
+            }
+        } else {
+            inferTransportType(uid, routeName)
+        }
+
         val transferInfo = if (json.has(KEY_TRANSFER_INFO) && !json.isNull(KEY_TRANSFER_INFO)) {
             json.optString(KEY_TRANSFER_INFO).takeIf { it.isNotEmpty() }
         } else {
@@ -92,10 +112,25 @@ fun parseRouteItem(json: JSONObject): RouteItem? {
             freeSeats = FreeSeats(freeSeatsRaw),
             priority = priority,
             color = color,
+            transportType = transportType,
             transferInfo = transferInfo,
             isSelected = isSelected
         )
     } catch (e: Exception) {
         null
     }
+}
+
+/**
+ * Восстанавливает вид транспорта из детерминированного [RouteItem.uid] и
+ * названия маршрута. Используется как фолбэк для старых сохранённых файлов, в
+ * которых поля `transportType` ещё не было. Ручные маршруты имеют случайный uid
+ * (UUID) и поэтому получают [TransportType.MANUAL].
+ */
+private fun inferTransportType(uid: String, routeName: String): TransportType = when {
+    uid.startsWith("KIROVGRAD|") -> TransportType.DIRECT_BUS
+    uid.startsWith("NEVIANSK_B|") -> TransportType.TRANSIT_BUS
+    uid.startsWith("NEVIANSK_T|") ->
+        if (routeName.startsWith("Финист")) TransportType.FINIST else TransportType.ELECTRIC
+    else -> TransportType.MANUAL
 }

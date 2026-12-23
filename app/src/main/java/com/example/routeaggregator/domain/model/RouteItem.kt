@@ -18,6 +18,7 @@ data class RouteItem(
     val freeSeats: FreeSeats,
     val priority: RoutePriority = RoutePriority.USUAL,
     val color: Int = Color.WHITE,
+    val transportType: TransportType = TransportType.MANUAL,
     val transferInfo: String? = null,
     val isSelected: Boolean = false
 )

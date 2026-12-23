@@ -66,6 +66,43 @@ MainActivity (RouteAggregatorApp)
 - Часовой пояс расчётов — `UTC` (так было в исходной логике), для API Свердловской области используется `Asia/Yekaterinburg`.
 - `RouteStorage` лениво удаляет рейсы, отправление которых прошло более 15 минут назад, кроме `isSelected == true`.
 
+## Архитектура главного экрана (однонаправленный поток)
+
+Главный экран (`RouteListScreen`) построен по схеме **State → Action → Reducer → Service → Action → Reducer**. Любой новый экран, у которого есть загрузка или правка данных, строится по этому же образцу.
+
+```text
+Представление (RouteNavHost, RouteListScreen)
+   │  событие пользователя → onAction(...) / dispatch(Action)
+   ▼
+RouteListStore (держит state, маршрутизирует эффекты)
+   │  reduce(state, action)
+   ▼
+RouteListReducer (чистая функция: State + Action → State)
+   │  ответ хранилища → новое Action
+   ▼
+RouteEffectHandler (интерфейс сервиса; реализация — RouteRepositoryEffectHandler)
+   ▼
+RouteRepository → RouteStorage / RouteSyncService
+```
+
+Файлы (пакет `ui/screens`, один класс на файл):
+
+- `RouteListState.kt` — `data class RouteListState`, единственное место правды о главном экране (содержит `inFlightSyncId` для защиты от гонки).
+- `RouteListAction.kt` — `sealed class RouteListAction`: намерения пользователя + ответы хранилища.
+- `RouteListReducer.kt` — `fun reduce(state, action): RouteListState`, чистая функция.
+- `RouteListStore.kt` — держатель состояния: `dispatch()` + запуск эффектов.
+- `RouteEffectHandler.kt` — интерфейс сервиса (нужен для подмены в тестах).
+- `RouteRepositoryEffectHandler.kt` — реализация поверх `RouteRepository`.
+
+Правила:
+
+1. **Все изменения состояния — только через `reduce`.** В представлении нет прямых присваиваний в состояние и нет походов за данными — только `onAction(...)` / `dispatch(...)`.
+2. **В `when` по действиям в reducer'е нет ветки `else`** — компилятор напоминает о необработанных случаях.
+3. **Данные читаются/пишутся только в сервисе** (`RouteEffectHandler`), результат возвращается новым действием. Сервис получает зависимости через конструктор.
+4. **Зависимости собирает `di/AppContainer`** (конструкторная инъекция). В коде не должно остаться конструкторов с параметрами по умолчанию вида `= SomethingImpl()`.
+5. **Reducer тестируется без Android и без реального хранилища** (unit-тесты в `app/src/test/`); гонку проверяют фейковым `RouteEffectHandler` с задержкой.
+6. **Защита от гонки**: у `RouteListState` есть `inFlightSyncId`; ответы `Synced`/`SyncFailed` с `requestId != inFlightSyncId` игнорируются в reducer'е. Новые асинхронные операции нумеруются так же.
+
 ## Экраны
 
 Граф навигации (Navigation-Compose, `ui/navigation/RouteNavHost.kt`): `"list"` (стартовый) → `"edit?uid={uid}"` (пустой `uid` = новый маршрут), `"date"` (выбор даты), `"colorPicker"` (выбор цвета, анимация снизу).
@@ -105,5 +142,5 @@ MainActivity (RouteAggregatorApp)
 ## Идеи для развития (не реализовано)
 
 - Каждому виду транспорта свой цвет (автобус / электричка / финист).
-- Сортировка маршрутов по времени в дороге.
+- Сортировка маршрутов по времени в дороге и по времени отправления.
 - Фильтры по времени отправления из Екатеринбурга и по времени прибытия в Кировград.

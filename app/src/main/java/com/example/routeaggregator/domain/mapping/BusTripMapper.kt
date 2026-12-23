@@ -3,6 +3,7 @@ package com.example.routeaggregator.domain.mapping
 import com.example.routeaggregator.domain.model.BusTrip
 import com.example.routeaggregator.domain.model.RouteItem
 import com.example.routeaggregator.domain.model.RouteParams
+import com.example.routeaggregator.domain.model.TransportType
 import com.example.routeaggregator.domain.transfer.getArrivalTime
 import com.example.routeaggregator.domain.transfer.getTransferInfo
 import kotlinx.datetime.DatePeriod
@@ -25,6 +26,13 @@ fun BusTrip.toRouteItem(cityParams: RouteParams, targetDate: LocalDate): RouteIt
         targetDate
     }
 
+    val transportType = when (cityParams) {
+        RouteParams.KIROVGRAD -> TransportType.DIRECT_BUS
+        RouteParams.NEVIANSK_B -> TransportType.TRANSIT_BUS
+        RouteParams.NEVIANSK_T ->
+            if (routeName.startsWith("Финист")) TransportType.FINIST else TransportType.ELECTRIC
+    }
+
     return RouteItem(
         uid = "${cityParams.name}|$routeName|$departureDateTime",
         routeName = routeName,
@@ -32,6 +40,7 @@ fun BusTrip.toRouteItem(cityParams: RouteParams, targetDate: LocalDate): RouteIt
         arrivalDateTime = cityParams.getArrivalTime(arrivalDate.atTime(arrivalTime)),
         totalSeats = totalSeats,
         freeSeats = freeSeats,
+        transportType = transportType,
         transferInfo = cityParams.getTransferInfo(targetDate.atTime(arrivalTime))
     )
 }

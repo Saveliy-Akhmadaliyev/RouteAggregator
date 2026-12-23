@@ -1,6 +1,5 @@
 package com.example.routeaggregator.data.sync
 
-import android.content.Context
 import com.example.routeaggregator.data.local.RouteStorage
 import com.example.routeaggregator.domain.model.RouteItem
 import kotlinx.coroutines.Dispatchers
@@ -10,13 +9,13 @@ import kotlinx.datetime.LocalDate
 /**
  * Единая точка доступа к маршрутам: чтение с диска, синхронизация и правки.
  *
- * Владеет единственным экземпляром [RouteStorage], чтобы пользовательские
- * пометки (история, цвет, приоритет) не терялись между загрузками.
+ * Получает [RouteStorage] и [RouteSyncService] через конструктор — зависимости
+ * создаёт контейнер, а не сам класс.
  */
-class RouteRepository(context: Context) {
-    private val storage = RouteStorage(context)
-    private val syncService = RouteSyncService(context)
-
+class RouteRepository(
+    private val storage: RouteStorage,
+    private val syncService: RouteSyncService
+) {
     suspend fun load(): List<RouteItem> = withContext(Dispatchers.IO) {
         storage.loadFromFile()
         storage.items

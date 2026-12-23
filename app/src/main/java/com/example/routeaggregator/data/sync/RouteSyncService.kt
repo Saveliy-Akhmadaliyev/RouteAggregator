@@ -1,6 +1,5 @@
 package com.example.routeaggregator.data.sync
 
-import android.content.Context
 import com.example.routeaggregator.data.local.RouteStorage
 import com.example.routeaggregator.data.remote.etraffic.ETrafficClient
 import com.example.routeaggregator.data.remote.etraffic.parseDirectTrips
@@ -17,7 +16,7 @@ import kotlinx.datetime.LocalDate
  * Собирает маршруты из всех источников, преобразует их в доменную модель
  * и сохраняет в локальное хранилище.
  */
-class RouteSyncService(private val context: Context) {
+class RouteSyncService {
 
     suspend fun sync(targetDate: LocalDate, storage: RouteStorage): List<RouteItem> = withContext(Dispatchers.IO) {
         val trainRoutes = loadTrainRoutes(targetDate)

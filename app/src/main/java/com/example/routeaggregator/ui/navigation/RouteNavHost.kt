@@ -17,11 +17,13 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.example.routeaggregator.domain.model.RouteItem
 import com.example.routeaggregator.ui.edit.RouteEditScreen
 import com.example.routeaggregator.ui.edit.colorpicker.ColorPicker
 import com.example.routeaggregator.ui.screens.DateSelectionScreen
+import com.example.routeaggregator.ui.screens.RouteListAction
 import com.example.routeaggregator.ui.screens.RouteListScreen
+import com.example.routeaggregator.ui.screens.RouteListState
+import com.example.routeaggregator.ui.screens.displayedRoutes
 
 /**
  * Адреса экранов (маршруты) навигации. Строковые, как в Compose Navigation.
@@ -40,24 +42,14 @@ object RouteDestinations {
 /**
  * Граф навигации приложения на Navigation-Compose.
  *
- * Состояние (список маршрутов, выбранная дата, кастомный цвет) живёт на верхнем
- * уровне и передаётся сюда параметрами; экраны получают данные и колбэки и не
- * знают про [NavHostController].
+ * Получает состояние [state] и отдаёт изменения наверх колбэком [onAction] —
+ * экраны не знают про [NavHostController] и не трогают состояние напрямую.
  */
 @Composable
 fun RouteNavHost(
     navController: NavHostController,
-    routes: List<RouteItem>,
-    isLoaded: Boolean,
-    isSyncing: Boolean,
-    error: String?,
-    selectedDateMillis: Long,
-    customColor: Long,
-    onCustomColorChange: (Long) -> Unit,
-    onSyncDate: (Long) -> Unit,
-    onSave: (RouteItem) -> Unit,
-    onDelete: (RouteItem) -> Unit,
-    onRestore: (RouteItem) -> Unit,
+    state: RouteListState,
+    onAction: (RouteListAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
     NavHost(
@@ -67,24 +59,30 @@ fun RouteNavHost(
     ) {
         composable(RouteDestinations.LIST) {
             RouteListScreen(
-                routes = routes,
-                isLoading = isSyncing,
-                error = error,
-                selectedDateMillis = selectedDateMillis,
+                routes = displayedRoutes(state),
+                isLoading = state.isLoading,
+                error = state.error,
+                selectedDateMillis = state.selectedDateMillis,
+                sortMode = state.sortMode,
+                departureFromMillis = state.departureFromMillis,
+                arrivalUntilMillis = state.arrivalUntilMillis,
                 onSelectDate = { navController.navigate(RouteDestinations.DATE) },
                 onAdd = {
-                    onCustomColorChange(Color.White.toArgb().toLong())
+                    onAction(RouteListAction.AddRequested)
                     navController.navigate(RouteDestinations.NEW_EDIT) {
                         launchSingleTop = true
                     }
                 },
                 onItemClick = { item ->
-                    onCustomColorChange(item.color.toLong())
+                    onAction(RouteListAction.CustomColorChanged(item.color.toLong()))
                     navController.navigate(RouteDestinations.edit(item.uid))
                 },
-                onDelete = onDelete,
-                onRestore = onRestore,
-                onRetry = { onSyncDate(selectedDateMillis) }
+                onDelete = { onAction(RouteListAction.DeleteRequested(it)) },
+                onRestore = { onAction(RouteListAction.RestoreRequested(it)) },
+                onRetry = { onAction(RouteListAction.RetryRequested) },
+                onSortModeSelected = { onAction(RouteListAction.SortModeSelected(it)) },
+                onDepartureFromChanged = { onAction(RouteListAction.DepartureFromChanged(it)) },
+                onArrivalUntilChanged = { onAction(RouteListAction.ArrivalUntilChanged(it)) }
             )
         }
 
@@ -100,11 +98,11 @@ fun RouteNavHost(
             val uid = backStackEntry.arguments
                 ?.getString(RouteDestinations.ARG_UID)
                 .orEmpty()
-            val item = routes.firstOrNull { it.uid == uid }
+            val item = state.routes.firstOrNull { it.uid == uid }
 
             when {
                 // После поворота список ещё грузится — ждём, не показываем «новый».
-                !isLoaded -> Box(
+                !state.isLoaded -> Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
@@ -118,18 +116,18 @@ fun RouteNavHost(
 
                 else -> RouteEditScreen(
                     item = item,
-                    customColor = Color(customColor),
-                    onCustomColorChange = { onCustomColorChange(it.toArgb().toLong()) },
+                    customColor = Color(state.customColor),
+                    onCustomColorChange = { onAction(RouteListAction.CustomColorChanged(it.toArgb().toLong())) },
                     onOpenColorPicker = {
                         navController.navigate(RouteDestinations.COLOR_PICKER)
                     },
                     onSave = { updated ->
-                        onSave(updated)
+                        onAction(RouteListAction.SaveRequested(updated))
                         navController.popBackStack()
                     },
                     onDelete = item?.let { existing ->
                         {
-                            onDelete(existing)
+                            onAction(RouteListAction.DeleteRequested(existing))
                             navController.popBackStack()
                         }
                     },
@@ -140,9 +138,9 @@ fun RouteNavHost(
 
         composable(RouteDestinations.DATE) {
             DateSelectionScreen(
-                initialSelectedDateMillis = selectedDateMillis,
+                initialSelectedDateMillis = state.selectedDateMillis,
                 onConfirm = { millis ->
-                    onSyncDate(millis)
+                    onAction(RouteListAction.DateSelected(millis))
                     navController.popBackStack()
                 },
                 onCancel = { navController.popBackStack() }
@@ -157,8 +155,8 @@ fun RouteNavHost(
             popExitTransition = { slideOutVertically(targetOffsetY = { it }) }
         ) {
             ColorPicker(
-                color = Color(customColor),
-                onColorChange = { onCustomColorChange(it.toArgb().toLong()) },
+                color = Color(state.customColor),
+                onColorChange = { onAction(RouteListAction.CustomColorChanged(it.toArgb().toLong())) },
                 onConfirm = { navController.popBackStack() },
                 modifier = Modifier
                     .fillMaxSize()
