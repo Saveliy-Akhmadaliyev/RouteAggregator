@@ -41,18 +41,12 @@ sealed class RouteListAction {
     /** Пользователь сохранил маршрут на экране редактирования. */
     data class SaveRequested(val item: RouteItem) : RouteListAction()
 
-    /** Ответ хранилища: маршруты прочитаны с диска. */
-    data class Loaded(val routes: List<RouteItem>) : RouteListAction()
+    /** Ответ репозитория: список маршрутов изменился (приходит из потока `Flow`). */
+    data class RoutesChanged(val routes: List<RouteItem>) : RouteListAction()
 
     /** Ответ хранилища: синхронизация завершена. */
     data class Synced(val requestId: Long, val routes: List<RouteItem>) : RouteListAction()
 
     /** Ответ хранилища: синхронизация не удалась. */
     data class SyncFailed(val requestId: Long, val message: String) : RouteListAction()
-
-    /** Ответ хранилища: маршрут сохранён. */
-    data class Saved(val routes: List<RouteItem>) : RouteListAction()
-
-    /** Ответ хранилища: маршрут удалён. */
-    data class Removed(val routes: List<RouteItem>) : RouteListAction()
 }

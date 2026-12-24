@@ -1,6 +1,5 @@
 package com.example.routeaggregator.data.sync
 
-import com.example.routeaggregator.data.local.RouteStorage
 import com.example.routeaggregator.data.remote.etraffic.ETrafficClient
 import com.example.routeaggregator.data.remote.etraffic.parseDirectTrips
 import com.example.routeaggregator.data.remote.svrpk.SvrpkClient
@@ -8,46 +7,73 @@ import com.example.routeaggregator.domain.mapping.toRouteItem
 import com.example.routeaggregator.domain.model.ParsedSchedule
 import com.example.routeaggregator.domain.model.RouteItem
 import com.example.routeaggregator.domain.model.RouteParams
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
+import org.slf4j.LoggerFactory
 
 /**
- * Собирает маршруты из всех источников, преобразует их в доменную модель
- * и сохраняет в локальное хранилище.
+ * Собирает маршруты из всех источников и преобразует их в доменную модель.
+ *
+ * Хранилище сервис не трогает: возвращает объединённый список маршрутов, а записью
+ * в кэш и публикацией обновлений занимается [RouteRepository]. При повторной
+ * синхронизации сохраняются пользовательские пометки `isSelected`/`color`/`priority`.
  */
 class RouteSyncService {
 
-    suspend fun sync(targetDate: LocalDate, storage: RouteStorage): List<RouteItem> = withContext(Dispatchers.IO) {
-        val trainRoutes = loadTrainRoutes(targetDate)
-        val kirovgradRoutes = loadBusRoutes(
-            targetDate = targetDate,
-            destinationId = KIROVGRAD_ID,
-            destination = RouteParams.KIROVGRAD
-        )
-        val nevianskRoutes = loadBusRoutes(
-            targetDate = targetDate,
-            destinationId = NEVIANSK_ID,
-            destination = RouteParams.NEVIANSK_B
-        )
+    private val log = LoggerFactory.getLogger(RouteSyncService::class.java)
 
-        // При повторной загрузке сохраняем пользовательские пометки
-        // (историю, цвет, приоритет) для уже существующих маршрутов.
-        val existingItems = storage.items
-        (kirovgradRoutes + trainRoutes + nevianskRoutes).forEach { fresh ->
-            val existing = existingItems.firstOrNull { it.uid == fresh.uid }
-            storage.add(
-                if (existing == null) fresh
-                else fresh.copy(
-                    isSelected = existing.isSelected,
-                    color = existing.color,
-                    priority = existing.priority
-                )
+    suspend fun sync(targetDate: LocalDate, existingItems: List<RouteItem>): List<RouteItem> =
+        withContext(Dispatchers.IO) {
+            val fresh = mutableListOf<RouteItem>()
+            var lastError: Exception? = null
+
+            // Каждый источник грузим независимо: падение одного (например, API
+            // электричек) не мешает получить маршруты из остальных.
+            val sources = listOf<suspend () -> List<RouteItem>>(
+                { loadTrainRoutes(targetDate) },
+                { loadBusRoutes(targetDate, KIROVGRAD_ID, RouteParams.KIROVGRAD) },
+                { loadBusRoutes(targetDate, NEVIANSK_ID, RouteParams.NEVIANSK_B) }
             )
+
+            for (source in sources) {
+                try {
+                    fresh += source()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    log.warn("Не удалось загрузить часть расписания ({}): {}", targetDate, e.message)
+                }
+            }
+
+            // Ничего не удалось загрузить — пробрасываем ошибку, чтобы экран показал её.
+            if (fresh.isEmpty() && lastError != null) {
+                throw lastError
+            }
+
+            mergeUserMarks(fresh, existingItems)
         }
 
-        storage.saveToFile()
-        storage.items
+    /**
+     * Сохраняет пользовательские пометки (`isSelected`/`color`/`priority`) у уже
+     * существующих маршрутов; `routeName`/`departureDateTime` обновляются из источника.
+     */
+    private fun mergeUserMarks(
+        fresh: List<RouteItem>,
+        existingItems: List<RouteItem>
+    ): List<RouteItem> = fresh.map { item ->
+        val existing = existingItems.firstOrNull { it.uid == item.uid }
+        if (existing == null) {
+            item
+        } else {
+            item.copy(
+                isSelected = existing.isSelected,
+                color = existing.color,
+                priority = existing.priority
+            )
+        }
     }
 
     private suspend fun loadTrainRoutes(targetDate: LocalDate): List<RouteItem> {

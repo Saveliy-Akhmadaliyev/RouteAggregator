@@ -36,12 +36,12 @@ fun reduce(state: RouteListState, action: RouteListAction): RouteListState = whe
 
     is RouteListAction.ArrivalUntilChanged -> state.copy(arrivalUntilMillis = action.millis)
 
-    // Список изменится, когда вернётся ответ хранилища (Removed/Saved).
+    // Список изменится, когда придёт RoutesChanged из потока репозитория.
     is RouteListAction.DeleteRequested -> state
     is RouteListAction.RestoreRequested -> state
     is RouteListAction.SaveRequested -> state
 
-    is RouteListAction.Loaded -> state.copy(routes = action.routes, isLoaded = true)
+    is RouteListAction.RoutesChanged -> state.copy(routes = action.routes, isLoaded = true)
 
     is RouteListAction.Synced ->
         if (action.requestId != state.inFlightSyncId) {
@@ -57,8 +57,4 @@ fun reduce(state: RouteListState, action: RouteListAction): RouteListState = whe
         } else {
             state.copy(isLoading = false, error = action.message)
         }
-
-    is RouteListAction.Saved -> state.copy(routes = action.routes)
-
-    is RouteListAction.Removed -> state.copy(routes = action.routes)
 }

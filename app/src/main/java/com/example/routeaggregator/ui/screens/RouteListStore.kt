@@ -1,9 +1,9 @@
 package com.example.routeaggregator.ui.screens
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -13,21 +13,23 @@ import kotlinx.coroutines.launch
  * действие требует данных, запускает эффект через [RouteEffectHandler]. Ответ
  * хранилища снова проходит через [reduce]. Всё изменение состояния — в одном
  * месте, в представлении прямых присваиваний нет.
+ *
+ * Состояние хранится в [StateFlow] — его собирает [RouteListViewModel].
  */
 class RouteListStore(
     private val effectHandler: RouteEffectHandler,
     private val scope: CoroutineScope,
     initialState: RouteListState
 ) {
-    var state by mutableStateOf(initialState)
-        private set
+    private val _state = MutableStateFlow(initialState)
+    val state: StateFlow<RouteListState> = _state.asStateFlow()
 
     /** Принимает действие и направляет его по одному из двух путей. */
     fun dispatch(action: RouteListAction) {
-        state = reduce(state, action)
+        _state.value = reduce(_state.value, action)
         when (action) {
-            is RouteListAction.DateSelected -> launchSync(state.inFlightSyncId, action.millis)
-            is RouteListAction.RetryRequested -> launchSync(state.inFlightSyncId, state.selectedDateMillis)
+            is RouteListAction.DateSelected -> launchSync(_state.value.inFlightSyncId, action.millis)
+            is RouteListAction.RetryRequested -> launchSync(_state.value.inFlightSyncId, _state.value.selectedDateMillis)
             is RouteListAction.SaveRequested -> launchEffect { effectHandler.save(action.item) }
             is RouteListAction.DeleteRequested -> launchEffect { effectHandler.remove(action.item.uid) }
             is RouteListAction.RestoreRequested -> launchEffect { effectHandler.save(action.item) }
@@ -41,13 +43,13 @@ class RouteListStore(
     }
 
     private fun launchSync(requestId: Long, dateMillis: Long) {
-        launchEffect { effectHandler.sync(requestId, dateMillis) }
+        scope.launch {
+            val result = effectHandler.sync(requestId, dateMillis)
+            _state.value = reduce(_state.value, result)
+        }
     }
 
-    private fun launchEffect(block: suspend () -> RouteListAction) {
-        scope.launch {
-            val result = block()
-            state = reduce(state, result)
-        }
+    private fun launchEffect(block: suspend () -> Unit) {
+        scope.launch { block() }
     }
 }

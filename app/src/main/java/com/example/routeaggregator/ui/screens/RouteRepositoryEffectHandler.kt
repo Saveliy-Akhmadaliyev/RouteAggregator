@@ -7,21 +7,22 @@ import com.example.routeaggregator.util.toLocalDateTime
 /**
  * Реализация [RouteEffectHandler] поверх [RouteRepository].
  *
- * Получает [RouteRepository] через конструктор, а результат возвращает новым
- * действием — состояние сам не трогает. Чтение и запись данных не живут ни в
- * представлении, ни в [reduce].
+ * Правки делегируются репозиторию, а список на экран приходит через поток
+ * `observeRoutes`. Только `sync` возвращает ответ хранилища, чтобы reducer мог
+ * снять спиннер и отбросить устаревший ответ по `inFlightSyncId`.
  */
 class RouteRepositoryEffectHandler(
     private val repository: RouteRepository
 ) : RouteEffectHandler {
 
-    override suspend fun load(): RouteListAction =
-        RouteListAction.Loaded(repository.load())
+    override suspend fun load() {
+        repository.load()
+    }
 
     override suspend fun sync(requestId: Long, dateMillis: Long): RouteListAction = try {
         RouteListAction.Synced(
             requestId = requestId,
-            routes = repository.sync(dateMillis.toLocalDateTime().date)
+            routes = repository.refresh(dateMillis.toLocalDateTime().date)
         )
     } catch (e: Exception) {
         RouteListAction.SyncFailed(
@@ -30,9 +31,11 @@ class RouteRepositoryEffectHandler(
         )
     }
 
-    override suspend fun save(item: RouteItem): RouteListAction =
-        RouteListAction.Saved(repository.save(item))
+    override suspend fun save(item: RouteItem) {
+        repository.save(item)
+    }
 
-    override suspend fun remove(uid: String): RouteListAction =
-        RouteListAction.Removed(repository.remove(uid))
+    override suspend fun remove(uid: String) {
+        repository.delete(uid)
+    }
 }

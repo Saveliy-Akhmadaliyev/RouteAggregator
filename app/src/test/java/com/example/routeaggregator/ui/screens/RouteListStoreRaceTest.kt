@@ -37,9 +37,9 @@ class RouteListStoreRaceTest {
             return RouteListAction.Synced(requestId, listOf(sampleRoute("route-$requestId")))
         }
 
-        override suspend fun load(): RouteListAction = RouteListAction.Loaded(emptyList())
-        override suspend fun save(item: RouteItem): RouteListAction = RouteListAction.Saved(listOf(item))
-        override suspend fun remove(uid: String): RouteListAction = RouteListAction.Removed(emptyList())
+        override suspend fun load() = Unit
+        override suspend fun save(item: RouteItem) = Unit
+        override suspend fun remove(uid: String) = Unit
     }
 
     @Test
@@ -54,6 +54,6 @@ class RouteListStoreRaceTest {
         delay(300)
 
         // Должен остаться результат второго (свежего) запроса, а не устаревший первого.
-        assertEquals(listOf("route-2"), store.state.routes.map { it.uid })
+        assertEquals(listOf("route-2"), store.state.value.routes.map { it.uid })
     }
 }
