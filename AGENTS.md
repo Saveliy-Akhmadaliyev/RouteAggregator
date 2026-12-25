@@ -17,7 +17,7 @@ Android-приложение на Kotlin: агрегатор маршрутов 
 com.example.routeaggregator
 ├── MainActivity.kt          # точка входа: состояние + вызов RouteNavHost
 ├── data/
-│   ├── local/               # файловое хранилище (RouteStorage)
+│   ├── local/               # кэш на Room (RouteLocalDataSource + room/)
 │   ├── remote/<provider>/   # HTTP-клиенты и парсеры источников
 │   └── sync/                # оркестрация: RouteSyncService + RouteRepository
 ├── domain/
@@ -56,7 +56,7 @@ MainActivity (RouteAggregatorApp)
             -> ETrafficParser.parseDirectTrips(html)
             -> BusTrip.toRouteItem(destination, date) // детерминированный uid + расчёт пересадки
             -> merge по uid (сохраняет isSelected/color/priority)
-            -> RouteStorage.saveToFile()
+            -> RoomRouteLocalDataSource.saveAll() (запись в Room)
   -> RouteRepository.save(item) / remove(uid)      // правки из экрана RouteEditScreen
 ```
 
@@ -64,7 +64,7 @@ MainActivity (RouteAggregatorApp)
 - При повторной синхронизации сохраняются пользовательские пометки `isSelected` / `color` / `priority`; `routeName` и `departureDateTime` обновляются из источника.
 - `TransferPlanner` закладывает **+10 минут** на переход с поезда и **−20 минут** для проходящего автобуса.
 - Часовой пояс расчётов — `UTC` (так было в исходной логике), для API Свердловской области используется `Asia/Yekaterinburg`.
-- `RouteStorage` лениво удаляет рейсы, отправление которых прошло более 15 минут назад, кроме `isSelected == true`.
+- Кэш `RoomRouteLocalDataSource` лениво удаляет рейсы, отправление которых прошло более 15 минут назад, кроме `isSelected == true`.
 
 ## Архитектура главного экрана (однонаправленный поток)
 
@@ -82,7 +82,7 @@ RouteListReducer (чистая функция: State + Action → State)
    ▼
 RouteEffectHandler (интерфейс сервиса; реализация — RouteRepositoryEffectHandler)
    ▼
-RouteRepository → RouteStorage / RouteSyncService
+RouteRepository → RoomRouteLocalDataSource / RouteSyncService
 ```
 
 Файлы (пакет `ui/screens`, один класс на файл):

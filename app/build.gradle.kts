@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
     kotlin("plugin.serialization") version "2.2.10"
 }
 
@@ -54,6 +55,12 @@ android {
     }
 }
 
+// Экспорт схемы Room в `app/schemas` — с первой версии, чтобы позже можно было
+// писать и проверять миграции через MigrationTestHelper.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -76,6 +83,9 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.logback.android)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -54,14 +54,16 @@
 
 ### Локальное хранилище
 
-`data/local/RouteStorage.kt`:
+Кэш маршрутов лежит в локальной БД Room (`data/local/room/`):
 
-- внутренний список скрыт, наружу отдаётся неизменяемая копия;
-- добавление, обновление по `uid`, удаление, сохранение в `filesDir` и загрузка с диска;
-- «ленивая» очистка: рейсы, отправление которых прошло более 15 минут назад, удаляются при обращении к `items` или при сохранении;
-- выбранные маршруты (`isSelected == true`) не удаляются, чтобы пассажир мог смотреть детали текущей поездки.
+- `RouteEntity.kt` — таблица `routes` (ключ — `uid`), представление хранения, отдельное от доменной модели;
+- `RouteDao.kt` — операции: наблюдение списка через `Flow`, чтение по `uid`, вставка/обновление (`@Upsert`), удаление;
+- `RouteDatabase.kt` — база (version 1, схема экспортируется в `app/schemas`);
+- `RouteEntityMapper.kt` — преобразование `RouteEntity ↔ RouteItem`;
+- `RoomRouteLocalDataSource.kt` — реализация `RouteLocalDataSource` поверх DAO;
+- `RouteExpiration.kt` — «ленивая» очистка: рейсы, отправление которых прошло более 15 минут назад, удаляются при чтении; выбранные (`isSelected == true`) не удаляются.
 
-`data/local/ScheduleStorage.kt` — сохранение и загрузка `ParsedSchedule` в JSON (отладка/кеш).
+`data/local/ScheduleStorage.kt` — сохранение и загрузка `ParsedSchedule` в JSON (отладка/кеш, не используется в основном потоке).
 
 ### Источники данных
 
@@ -84,8 +86,15 @@ app/src/main/java/com/example/routeaggregator/
 ├── MainActivity.kt
 ├── data/
 │   ├── local/
-│   │   ├── RouteStorage.kt
-│   │   └── ScheduleStorage.kt
+│   │   ├── RouteLocalDataSource.kt
+│   │   ├── RouteExpiration.kt
+│   │   ├── ScheduleStorage.kt
+│   │   └── room/
+│   │       ├── RouteEntity.kt
+│   │       ├── RouteEntityMapper.kt
+│   │       ├── RouteDao.kt
+│   │       ├── RouteDatabase.kt
+│   │       └── RoomRouteLocalDataSource.kt
 │   ├── remote/
 │   │   ├── etraffic/
 │   │   │   ├── ETrafficClient.kt

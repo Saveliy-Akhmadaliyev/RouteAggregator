@@ -7,7 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.routeaggregator.BuildConfig
 import com.example.routeaggregator.data.local.RouteLocalDataSource
-import com.example.routeaggregator.data.local.RouteStorage
+import com.example.routeaggregator.data.local.room.RouteDatabase
+import com.example.routeaggregator.data.local.room.RoomRouteLocalDataSource
 import com.example.routeaggregator.data.remote.RouteRemoteDataSource
 import com.example.routeaggregator.data.remote.todo.TodoClient
 import com.example.routeaggregator.data.remote.todo.TodoRemoteDataSource
@@ -27,7 +28,9 @@ import java.util.UUID
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
-    private val local: RouteLocalDataSource = RouteStorage(appContext)
+    private val local: RouteLocalDataSource = RoomRouteLocalDataSource(
+        dao = RouteDatabase.getInstance(appContext).routeDao()
+    )
     private val remote: RouteRemoteDataSource = TodoRemoteDataSource(
         client = TodoClient(token = BuildConfig.TODO_BACKEND_TOKEN),
         deviceId = deviceId(appContext)
