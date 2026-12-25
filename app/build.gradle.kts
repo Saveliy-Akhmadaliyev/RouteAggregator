@@ -4,6 +4,20 @@ plugins {
     kotlin("plugin.serialization") version "2.2.10"
 }
 
+// Токен бэкенда курса читается из gitignored `local.properties`, чтобы не попасть в git.
+val todoBackendToken: String = run {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.readLines()
+            .firstOrNull { it.startsWith("TODO_BACKEND_TOKEN=") }
+            ?.substringAfter("TODO_BACKEND_TOKEN=")
+            ?.trim()
+            .orEmpty()
+    } else {
+        ""
+    }
+}
+
 android {
     namespace = "com.example.routeaggregator"
     compileSdk {
@@ -18,6 +32,8 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "TODO_BACKEND_TOKEN", "\"$todoBackendToken\"")
     }
 
     buildTypes {
@@ -34,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
